@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+  <div>
+    <h1 class="h3 mb-1">{{ page_title }}</h1>
+    <p class="text-muted mb-0">Lab 5 complex SQL query results</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="/">Back to library</a>
+</div>
+
+{% for section in sections %}
+<section class="card shadow-sm mb-4">
+  <div class="card-header bg-light fw-semibold">{{ section.heading }}{% if section.note %} <span class="badge text-bg-info ms-2">uses view book_details</span>{% endif %}</div>
+  <div class="card-body">
+    {% if section.note %}<p class="small text-muted">{{ section.note }}</p>{% endif %}
+    {% if section.rows %}
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle mb-0">
+        <thead><tr>
+          {% for column in section.rows[0].keys() %}
+            {% if not (section.details and column == 'book_id') %}
+            <th>{{ column.replace('_', ' ')|title }}</th>
+            {% endif %}
+          {% endfor %}
+          {% if section.details %}<th>Details</th>{% endif %}
+        </tr></thead>
+        <tbody>
+          {% for row in section.rows %}
+          <tr>{% for key, value in row.items() %}
+            {% if not (section.details and key == 'book_id') %}
+            <td>
+              {% if value is none %}<span class="text-muted">—</span>
+              {% elif value is number %}{{ "%.2f"|format(value) if value is float else value }}
+              {% else %}{{ value }}{% endif %}
+            </td>
+            {% endif %}
+          {% endfor %}
+          {% if section.details %}
+            <td><button type="button" class="btn btn-sm btn-primary book-details-btn" data-book-id="{{ row.book_id }}">Details</button></td>
+          {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="text-muted mb-0">No rows matched this query.</p>
+    {% endif %}
+  </div>
+</section>
+{% endfor %}
+
+<div class="modal fade" id="bookDetailsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="bookDetailsTitle">Book details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="bookDetailsBody"></div>
+      <div class="modal-footer justify-content-between">
+        <small class="text-muted">Read from the <code>book_details</code> view</small>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("click", async function (e) {
+  const btn = e.target.closest(".book-details-btn");
+  if (!btn) return;
+  const title = document.getElementById("bookDetailsTitle");
+  const body = document.getElementById("bookDetailsBody");
+  title.textContent = "Book details";
+  body.innerHTML = '<p class="text-muted mb-0">Loading...</p>';
+  const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById("bookDetailsModal"));
+  modal.show();
+  try {
+    const res = await fetch("/lab5/book-details/" + btn.dataset.bookId);
+    const d = await res.json();
+    if (!res.ok) { body.textContent = d.error || "Could not load details."; return; }
+    title.textContent = d.title;
+    const rows = [
+      ["Book ID", d.book_id], ["Price", d.price == null ? "—" : d.price.toFixed(2)],
+      ["Publish year", d.publish_year], ["Author", d.author + " (" + (d.author_country || "—") + ")"],
+      ["Publisher", d.publisher + " (" + (d.publisher_country || "—") + ")"], ["Category", d.category]
+    ];
+    const table = document.createElement("table");
+    table.className = "table table-sm mb-0";
+    rows.forEach(function (r) {
+      const tr = table.insertRow();
+      const th = document.createElement("th"); th.textContent = r[0]; th.className = "w-50";
+      const td = document.createElement("td"); td.textContent = r[1];
+      tr.appendChild(th); tr.appendChild(td);
+    });
+    body.innerHTML = "";
+    body.appendChild(table);
+  } catch (err) {
+    body.textContent = "Could not load details.";
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="alert alert-warning">
+  <h1 class="h4">The library database is missing a Lab 5 table or view</h1>
+  <p class="mb-2"><code>{{ error }}</code></p>
+  <p>Your <code>library</code> database was built before Lab 5. Rebuild it from the project folder (not <code>website/</code>):</p>
+  <pre class="mb-2">mysql -u root -p &lt; problem2_DDL.sql
+mysql -u root -p &lt; problem2_DML.sql</pre>
+  <p class="mb-0">Then restart the website and refresh this page.</p>
+</div>
+{% endblock %}

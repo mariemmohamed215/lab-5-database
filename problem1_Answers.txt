@@ -1,0 +1,187 @@
+-- ============================================================================
+-- Lab 5 - Problem 1 answers (COMPANY)
+-- Run after problem1_DDL.sql and problem1_DML.sql.
+-- MySQL 8.0.31+ is required for INTERSECT and EXCEPT.
+-- Each section contains the query to run; outputs depend on the current data.
+-- ============================================================================
+
+USE company;
+
+-- Q1.1(a) Employees earning more than the company average
+SELECT fname, lname, salary
+FROM employee
+WHERE salary > (SELECT AVG(salary) FROM employee);
+
+-- Q1.1(b) Employee(s) with the highest salary, without ORDER BY or LIMIT
+SELECT ssn, fname, lname, salary
+FROM employee
+WHERE salary = (SELECT MAX(salary) FROM employee);
+
+-- Q1.2(a) Employees who work on at least one project
+SELECT e.ssn, e.fname, e.lname
+FROM employee e
+WHERE EXISTS (SELECT * FROM works_on w WHERE w.essn = e.ssn);
+
+-- Q1.2(b) Employees who work on no project
+SELECT e.ssn, e.fname, e.lname
+FROM employee e
+WHERE NOT EXISTS (SELECT * FROM works_on w WHERE w.essn = e.ssn);
+
+-- Q1.2(c) Employees who have at least one dependent
+SELECT e.ssn, e.fname, e.lname
+FROM employee e
+WHERE EXISTS (SELECT * FROM dependent d WHERE d.essn = e.ssn);
+
+-- Q1.2(d) Employees who have no dependent
+SELECT e.ssn, e.fname, e.lname
+FROM employee e
+WHERE NOT EXISTS (SELECT * FROM dependent d WHERE d.essn = e.ssn);
+
+-- Q1.2(e) Employees who are not the supervisor of anyone
+SELECT e.ssn, e.fname, e.lname
+FROM employee e
+WHERE NOT EXISTS (SELECT * FROM employee x WHERE x.super_ssn = e.ssn);
+
+-- Q1.2(f) Departments that control no project
+SELECT d.Dnumber, d.Dname
+FROM department d
+WHERE NOT EXISTS (SELECT * FROM project p WHERE p.Dno = d.Dnumber);
+
+-- Q1.3(a) Employees earning more than every employee in department 2
+SELECT ssn, fname, lname, salary
+FROM employee
+WHERE salary > ALL (SELECT salary FROM employee WHERE Dno = 2);
+
+-- Q1.3(b) Employees earning more than at least one employee in department 2
+SELECT ssn, fname, lname, salary
+FROM employee
+WHERE salary > ANY (SELECT salary FROM employee WHERE Dno = 2);
+
+-- Q1.3(c) Same as (a), using MAX instead of ALL
+SELECT ssn, fname, lname, salary
+FROM employee
+WHERE salary > (SELECT MAX(salary) FROM employee WHERE Dno = 2);
+
+-- Q1.4(a) Employees earning more than the average salary of their own department
+SELECT e.ssn, e.fname, e.lname, e.salary
+FROM employee e
+WHERE e.salary > (SELECT AVG(x.salary) FROM employee x WHERE x.Dno = e.Dno);
+
+-- Q1.4(b) Each employee and the average salary in the employee's department
+SELECT e.ssn, e.fname, e.lname, e.salary,
+       (SELECT AVG(x.salary) FROM employee x WHERE x.Dno = e.Dno) AS dept_avg_salary
+FROM employee e;
+
+-- Q1.4 explanation: A correlated subquery refers to a column of the outer query and is evaluated for its rows,
+-- while a non-correlated subquery is independent of the outer query and can be evaluated once.
+
+-- Q1.5(a) Highest average salary among departments (derived table in FROM)
+SELECT MAX(dept_avg_salary) AS highest_department_average
+FROM (SELECT Dno, AVG(salary) AS dept_avg_salary
+      FROM employee GROUP BY Dno) AS department_averages;
+
+-- Q1.5(b) Departments whose average salary is higher than the company average
+SELECT d.Dnumber, d.Dname, AVG(e.salary) AS dept_avg_salary
+FROM department d JOIN employee e ON e.Dno = d.Dnumber
+GROUP BY d.Dnumber, d.Dname
+HAVING AVG(e.salary) > (SELECT AVG(salary) FROM employee);
+
+-- Q1.6 Division: employees who work on every project of department 1 (which has >= 2 projects)
+SELECT e.ssn, e.fname, e.lname
+FROM employee e
+WHERE (SELECT COUNT(*) FROM project p WHERE p.Dno = 1) >= 2
+  AND NOT EXISTS (
+      SELECT *
+      FROM project p
+      WHERE p.Dno = 1
+        AND NOT EXISTS (
+            SELECT * FROM works_on w
+            WHERE w.essn = e.ssn AND w.Pno = p.Pnumber
+        )
+  );
+
+-- Q1.7(a) Employee last names and dependent names, duplicates removed
+SELECT lname AS name FROM employee
+UNION
+SELECT dependent_name AS name FROM dependent
+ORDER BY name;
+
+-- Q1.7(b) Same list, keeping duplicate names
+SELECT lname AS name FROM employee
+UNION ALL
+SELECT dependent_name AS name FROM dependent
+ORDER BY name;
+
+-- Q1.7(b) explanation: UNION removes duplicate rows, whereas UNION ALL preserves duplicates.
+
+-- Q1.7(c) Names with their person type
+SELECT lname AS name, 'Employee' AS person_type FROM employee
+UNION ALL
+SELECT dependent_name AS name, 'Dependent' AS person_type FROM dependent
+ORDER BY name, person_type;
+
+-- Q1.8(a) Department numbers that have employees and projects
+SELECT Dno AS department_number FROM employee
+INTERSECT
+SELECT Dno AS department_number FROM project
+ORDER BY department_number;
+
+-- Q1.8(b) Department numbers that have employees but no project
+SELECT Dno AS department_number FROM employee
+EXCEPT
+SELECT Dno AS department_number FROM project
+ORDER BY department_number;
+
+-- Q1.8(c) Same as (b), without EXCEPT
+SELECT DISTINCT e.Dno AS department_number
+FROM employee e
+WHERE NOT EXISTS (SELECT * FROM project p WHERE p.Dno = e.Dno)
+ORDER BY department_number;
+
+-- Q1.9(a) Salary level for every employee
+SELECT ssn, fname, lname, salary,
+       CASE WHEN salary < 3000 THEN 'Low'
+            WHEN salary <= 6000 THEN 'Medium'
+            ELSE 'High' END AS salary_level
+FROM employee;
+
+-- Q1.9(b) Number of employees in each salary level
+SELECT salary_level, COUNT(*) AS employee_count
+FROM (
+    SELECT CASE WHEN salary < 3000 THEN 'Low'
+                WHEN salary <= 6000 THEN 'Medium'
+                ELSE 'High' END AS salary_level
+    FROM employee
+) AS levels
+GROUP BY salary_level
+ORDER BY FIELD(salary_level, 'Low', 'Medium', 'High');
+
+-- Q1.10(a) View with every department, including departments with zero employees
+CREATE OR REPLACE VIEW dept_summary AS
+SELECT d.Dnumber, d.Dname,
+       COUNT(e.ssn) AS employee_count,
+       COALESCE(SUM(e.salary), 0) AS total_salaries
+FROM department d
+LEFT JOIN employee e ON e.Dno = d.Dnumber
+GROUP BY d.Dnumber, d.Dname;
+
+-- Q1.10(b) Departments with more than one employee
+SELECT * FROM dept_summary WHERE employee_count > 1;
+
+-- Q1.10(c) Give a raise to one employee, then inspect the view again
+UPDATE employee SET salary = salary + 500 WHERE ssn = '888888888';
+SELECT * FROM dept_summary;
+-- Explanation: The department's total_salaries changes because a view stores its SELECT query, not a frozen copy of its data.
+
+-- Q1.10(d) Remove the view
+DROP VIEW dept_summary;
+
+-- Q1.11 Every project, including projects with no workers; show zero instead of NULL
+SELECT p.Pname, d.Dname AS department_name,
+       COUNT(DISTINCT w.essn) AS employee_count,
+       COALESCE(SUM(w.hours), 0) AS total_hours
+FROM project p
+JOIN department d ON d.Dnumber = p.Dno
+LEFT JOIN works_on w ON w.Pno = p.Pnumber
+GROUP BY p.Pnumber, p.Pname, d.Dname
+ORDER BY total_hours DESC;
